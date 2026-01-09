@@ -23,11 +23,35 @@ type WSResponse struct {
 	Message string `json:"message"`
 }
 
+func monitorScreenLock(conn *dbus.Conn, coord *Coordinator) {
+	// Match rule for GNOME ScreenSaver
+	rule := "type='signal',interface='org.gnome.ScreenSaver',member='ActiveChanged'"
+	conn.BusObject().Call("org.freedesktop.DBus.AddMatch", 0, rule)
+
+	c := make(chan *dbus.Signal, 10)
+	conn.Signal(c)
+
+	fmt.Println("[SYS] 🛡️  Screen lock monitor active")
+
+	for sig := range c {
+		if sig.Name == "org.gnome.ScreenSaver.ActiveChanged" {
+			// The first argument of ActiveChanged is a boolean (Locked = true)
+			if locked, ok := sig.Body[0].(bool); ok {
+				coord.HandleScreenLock(locked)
+			}
+		}
+	}
+}
+
 func main() {
 	coord, err := NewCoordinator("tracker.db")
 	if err != nil {
 		log.Fatal(err)
 	}
+
+	conn, _ := dbus.ConnectSessionBus()
+
+	go monitorScreenLock(conn, coord)
 
 	// DBus / Sensor Loop
 	go func() {

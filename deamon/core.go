@@ -111,18 +111,22 @@ func (c *Coordinator) EvaluateState() {
 		status = "IDLE"
 	}
 
-	if c.currentBucket == nil || c.currentBucket.App != c.activeApp ||
-		c.currentBucket.Title != c.activeTitle || c.currentBucket.Status != status {
+	title := getCleanTitle(c.activeTitle)
+
+	titleChanged := !c.isTitleSimilar(title)
+
+	if c.currentBucket == nil || c.currentBucket.App != c.activeApp || titleChanged || c.currentBucket.Status != status {
+		c.closeBucket(now)
 
 		c.closeBucket(now)
 		c.currentBucket = &ActivityBucket{
 			SessionID: c.currentSession.ID,
 			App:       c.activeApp,
-			Title:     c.activeTitle,
+			Title:     title,
 			Status:    status,
 			Start:     now,
 		}
-		fmt.Printf("[LOG] %-8s | %-15s | %s\n", status, c.activeApp, c.activeTitle)
+		fmt.Printf("[LOG] %-8s | %-15s | %s\n", status, c.activeApp, title)
 	}
 }
 
@@ -155,4 +159,15 @@ func (c *Coordinator) stopLocked() {
 	fmt.Printf("[DAEMON] 🛑 STOPPED: %s\n", c.currentSession.Label)
 	c.currentSession = nil
 	c.isTracking = false
+}
+
+// HandleScreenLock is called when the DBus listener detects a lock/unlock event
+func (c *Coordinator) HandleScreenLock(isLocked bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if isLocked && c.isTracking {
+		fmt.Println("[SYS] 🔒 Screen Locked detected. Closing bucket...")
+		c.closeBucket(time.Now())
+	}
 }

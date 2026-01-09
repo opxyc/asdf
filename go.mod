@@ -5,6 +5,7 @@ go 1.25.1
 require (
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/gorilla/websocket v1.5.3
+	github.com/lithammer/fuzzysearch v1.1.8
 	github.com/urfave/cli/v2 v2.27.7
 	gorm.io/driver/sqlite v1.6.0
 	gorm.io/gorm v1.31.1
