@@ -12,4 +12,16 @@ And run:
 gnome-extensions enable asdf@opxyc
 ```
 
+Give permission to listen to events:
+
+```sh
+sudo usermod -aG input $USER 
+```
+
 Now, relogin for the change to take effect.
+
+You can verify the extension is emitting signals with:
+
+```sh
+dbus-monitor --session "type='signal',interface='com.opxyc.asdf'"
+```

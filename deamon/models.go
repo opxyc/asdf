@@ -13,12 +13,25 @@ const (
 	TypeTask    TimerType = "TASK"
 )
 
+// Activity bucket status values
+const (
+	StatusActive     = "ACTIVE"
+	StatusIdle       = "IDLE"
+	StatusFakeActive = "FAKE_ACTIVE"
+)
+
 // WorkContext is used for communication between CLI/UI and Daemon
 type WorkContext struct {
 	Type      TimerType `json:"type"`
 	ProjectID string    `json:"project_id"`
 	TaskID    string    `json:"task_id"`
 	Label     string    `json:"label"`
+}
+
+// Project represents a named project that sessions can be tracked against
+type Project struct {
+	ID    string `gorm:"primaryKey" json:"id"`
+	Label string `json:"label"`
 }
 
 // Session represents a started "Start/Stop" period

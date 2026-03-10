@@ -1,0 +1,5 @@
+# Grant the asdf daemon user read access to input devices via ACL.
+# Installed to /etc/udev/rules.d/ by tools/install.sh
+# Replace ASDF_USER with the actual username (done by the installer).
+ACTION=="add", SUBSYSTEM=="input", KERNEL=="event*", \
+  RUN+="/usr/bin/setfacl -m u:ASDF_USER:r /dev/input/%k"

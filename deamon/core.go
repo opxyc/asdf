@@ -15,13 +15,10 @@ type Coordinator struct {
 	currentSession *Session
 	currentBucket  *ActivityBucket
 	isTracking     bool
+	isFake         bool
 	mu             sync.Mutex
 
-	conn        *dbus.Conn
-	idleObj     dbus.BusObject
-	activeApp   string
-	activeTitle string
-	lastTick    time.Time
+	conn *dbus.Conn
 }
 
 func NewCoordinator(dbPath string) (*Coordinator, error) {
@@ -30,8 +27,7 @@ func NewCoordinator(dbPath string) (*Coordinator, error) {
 		return nil, err
 	}
 
-	// Auto-create/update tables
-	db.AutoMigrate(&Session{}, &ActivityBucket{})
+	db.AutoMigrate(&Project{}, &Session{}, &ActivityBucket{})
 
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
@@ -39,13 +35,22 @@ func NewCoordinator(dbPath string) (*Coordinator, error) {
 	}
 
 	c := &Coordinator{
-		db:      db,
-		conn:    conn,
-		idleObj: conn.Object("org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core"),
+		db:   db,
+		conn: conn,
 	}
 
+	c.ensureDefaultProject()
 	c.recoverSession()
 	return c, nil
+}
+
+const defaultProjectID = "default"
+
+func (c *Coordinator) ensureDefaultProject() {
+	var p Project
+	if c.db.First(&p, "id = ?", defaultProjectID).Error != nil {
+		c.db.Create(&Project{ID: defaultProjectID, Label: "Default project"})
+	}
 }
 
 func (c *Coordinator) recoverSession() {
@@ -60,9 +65,16 @@ func (c *Coordinator) recoverSession() {
 			fmt.Printf("[RECOVERY] Resuming session: %s\n", session.Label)
 			c.currentSession = &session
 			c.isTracking = true
-			c.lastTick = time.Now()
+			return
 		}
 	}
+
+	// No active session — auto-start against the default project.
+	c.StartTracking(WorkContext{
+		Type:      TypeProject,
+		ProjectID: defaultProjectID,
+		Label:     "Default project",
+	})
 }
 
 func (c *Coordinator) StartTracking(ctx WorkContext) {
@@ -76,10 +88,10 @@ func (c *Coordinator) StartTracking(ctx WorkContext) {
 	now := time.Now()
 	newSession := &Session{
 		ID:            fmt.Sprintf("sess_%d", now.Unix()),
-		Type:          ctx.Type,      // Mapping directly
-		ProjectID:     ctx.ProjectID, // Mapping directly
-		TaskID:        ctx.TaskID,    // Mapping directly
-		Label:         ctx.Label,     // Mapping directly
+		Type:          ctx.Type,
+		ProjectID:     ctx.ProjectID,
+		TaskID:        ctx.TaskID,
+		Label:         ctx.Label,
 		StartTime:     now,
 		LastHeartbeat: now,
 	}
@@ -87,46 +99,38 @@ func (c *Coordinator) StartTracking(ctx WorkContext) {
 	c.db.Create(newSession)
 	c.currentSession = newSession
 	c.isTracking = true
-	c.lastTick = now
 	fmt.Printf("\n[DAEMON] ▶️ TRACKING STARTED: %s\n", ctx.Label)
 }
 
-func (c *Coordinator) EvaluateState() {
+// EvaluateState is called on every ActivityChanged signal from the GNOME extension.
+// It is always called with c.mu held by the caller.
+func (c *Coordinator) EvaluateState(app, title string, idleMs uint32) {
 	if !c.isTracking {
 		return
 	}
+
 	now := time.Now()
-	c.db.Model(c.currentSession).Update("last_heartbeat", now)
 
-	if now.Sub(c.lastTick) > 30*time.Second {
-		c.closeBucket(c.lastTick)
-	}
-	c.lastTick = now
-
-	var idleMS uint64
-	c.idleObj.Call("org.gnome.Mutter.IdleMonitor.GetIdletime", 0).Store(&idleMS)
-
-	status := "ACTIVE"
-	if idleMS >= 10000 {
-		status = "IDLE"
+	status := StatusActive
+	if c.isFake {
+		status = StatusFakeActive
+	} else if idleMs >= 10000 {
+		status = StatusIdle
 	}
 
-	title := getCleanTitle(c.activeTitle)
+	cleanedTitle := getCleanTitle(title)
+	titleChanged := !c.isTitleSimilar(cleanedTitle)
 
-	titleChanged := !c.isTitleSimilar(title)
-
-	if c.currentBucket == nil || c.currentBucket.App != c.activeApp || titleChanged || c.currentBucket.Status != status {
-		c.closeBucket(now)
-
+	if c.currentBucket == nil || c.currentBucket.App != app || titleChanged || c.currentBucket.Status != status {
 		c.closeBucket(now)
 		c.currentBucket = &ActivityBucket{
 			SessionID: c.currentSession.ID,
-			App:       c.activeApp,
-			Title:     title,
+			App:       app,
+			Title:     cleanedTitle,
 			Status:    status,
 			Start:     now,
 		}
-		fmt.Printf("[LOG] %-8s | %-15s | %s\n", status, c.activeApp, title)
+		fmt.Printf("[LOG] %-12s | %-20s | %s\n", status, app, cleanedTitle)
 	}
 }
 
@@ -161,13 +165,12 @@ func (c *Coordinator) stopLocked() {
 	c.isTracking = false
 }
 
-// HandleScreenLock is called when the DBus listener detects a lock/unlock event
 func (c *Coordinator) HandleScreenLock(isLocked bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if isLocked && c.isTracking {
-		fmt.Println("[SYS] 🔒 Screen Locked detected. Closing bucket...")
+		fmt.Println("[SYS] 🔒 Screen locked — closing bucket.")
 		c.closeBucket(time.Now())
 	}
 }

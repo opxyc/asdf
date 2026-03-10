@@ -1,6 +1,6 @@
 {
-  "name": "Hubstaff Alt Window Tracker",
-  "description": "Broadcasts active window changes over DBus",
-  "uuid": "window-tracker@yourdomain.com",
-  "shell-version": ["45", "46", "47"]
+  "name": "asdf Activity Tracker",
+  "description": "Broadcasts active window and idle state to the asdf daemon over DBus",
+  "uuid": "asdf@opxyc",
+  "shell-version": ["45", "46", "47", "48"]
 }

@@ -1,0 +1,18 @@
+[Unit]
+Description=asdf activity tracking daemon
+Documentation=https://github.com/opxyc/asdf
+After=dbus.service graphical-session.target
+Wants=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/asdfd
+Restart=on-failure
+RestartSec=5
+
+# Logs go to journald; view with: journalctl --user -u asdf-daemon -f
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target
