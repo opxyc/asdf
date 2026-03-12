@@ -14,6 +14,8 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+var debugMode bool
+
 var upgrader = websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
 
 type WSRequest struct {
@@ -59,6 +61,12 @@ func dataDir() string {
 }
 
 func main() {
+	for _, arg := range os.Args[1:] {
+		if arg == "--mode=debug" {
+			debugMode = true
+		}
+	}
+
 	if len(os.Args) > 1 && os.Args[1] == "report" {
 		RunReport(os.Args[2:])
 		return

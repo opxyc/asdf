@@ -202,11 +202,13 @@ func (c *Coordinator) startEvdevMonitor() {
 				}
 			case <-scoreTicker.C:
 				keys, mice := buf.snapshot()
-				ks := computeKeyboardScore(keys)
-				ms := computeMouseScore(mice)
 				score := computeFakeScore(keys, mice)
-				fmt.Printf("[EVDEV] keys=%d mice=%d kbd=%.2f mouse=%.2f score=%.2f\n",
-					len(keys), len(mice), ks, ms, score)
+				if debugMode {
+					ks := computeKeyboardScore(keys)
+					ms := computeMouseScore(mice)
+					fmt.Printf("[EVDEV] keys=%d mice=%d kbd=%.2f mouse=%.2f score=%.2f\n",
+						len(keys), len(mice), ks, ms, score)
+				}
 
 				c.mu.Lock()
 				wasFake := c.isFake
