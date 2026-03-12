@@ -6,7 +6,7 @@ import (
 	"net/http"
 )
 
-func StartWSServer(coord *Coordinator) {
+func StartWSServer(coord *Coordinator, port int) {
 	http.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
@@ -47,8 +47,8 @@ func StartWSServer(coord *Coordinator) {
 		}
 	})
 
-	fmt.Println("🌐 WebSocket Server listening on :8080")
-	if err := http.ListenAndServe(":8080", nil); err != nil {
+	fmt.Printf("🌐 WebSocket Server listening on :%d\n", serverPort)
+	if err := http.ListenAndServe(fmt.Sprintf(":%d", serverPort), nil); err != nil {
 		fmt.Printf("❌ Server failed: %v\n", err)
 	}
 }
